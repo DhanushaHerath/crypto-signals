@@ -99,6 +99,8 @@ button.primary:hover { background: var(--yellow); color: #181a20; }
 input { background: var(--card); min-width: 0; }
 a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
 form { display: flex; gap: 8px; margin-bottom: 12px; }
+.tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+input[type="number"] { width: 90px; }
 
 .detail td { text-align: left; white-space: normal; background: var(--surface); }
 .methods { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }

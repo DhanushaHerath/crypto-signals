@@ -12,14 +12,23 @@ import sys
 
 import pandas as pd
 
-from . import binance, store, telegram
+from . import binance, store, telegram, timeframes
 
 
-def create_trades(db, strategy, results):
-    """Add a pending trade for each BUY signal. Return the new symbols."""
+def create_trades(db, strategy, results, now=None):
+    """Add pending trades for the best BUY signals. Return the new symbols."""
     key = [strategy["name"], strategy["version"]]
+    now = now or pd.Timestamp.now(tz="UTC")
+    today = db.query(
+        "SELECT count(*) AS n FROM paper_trades WHERE strategy_name = ? "
+        "AND substr(created_at, 1, 10) = ?",
+        [strategy["name"], now.strftime("%Y-%m-%d")],
+    )[0]["n"]
+    room = store.daily_limit(db, timeframes.of(strategy)) - today
     created = []
-    for result in results:
+    for result in sorted(results, key=lambda r: r["score"], reverse=True):
+        if len(created) >= room:
+            break
         if result["signal"] != "BUY":
             continue
         # One running trade per coin, and never the same signal twice.
@@ -32,19 +41,29 @@ def create_trades(db, strategy, results):
             continue
         db.query(
             "INSERT INTO paper_trades (symbol, strategy_name, strategy_version, signal_date, "
-            "score, indicators, size_usdt) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "score, indicators, size_usdt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 result["symbol"], *key, result["date"], result["score"],
-                json.dumps(result["methods"]), strategy["paper"]["size_usdt"],
+                json.dumps(result["methods"]), strategy["paper"]["size_usdt"], _stamp(now),
             ],
         )
         created.append(result["symbol"])
     return created
 
 
-def entry_start(signal_date):
-    """The daily open after the signal candle, 00:00 UTC."""
-    return pd.Timestamp(signal_date, tz="UTC") + pd.Timedelta(days=1)
+def entry_start(signal_date, timeframe="1d"):
+    """The open of the candle after the signal candle (UTC)."""
+    return pd.Timestamp(signal_date, tz="UTC") + timeframes.DURATION[timeframe]
+
+
+def first_possible_entry(trade, timeframe):
+    """Daily trades enter at the next daily open. Intraday scans can run late, so
+    those never enter at a price from before the signal was actually produced."""
+    start = entry_start(trade["signal_date"], timeframe)
+    if timeframe != "1d" and trade["created_at"]:
+        created = pd.Timestamp(trade["created_at"], tz="UTC")
+        start = max(start, created.ceil(timeframes.DURATION["15m"]))
+    return start
 
 
 def levels(entry, atr, rules):
@@ -86,14 +105,18 @@ def _stamp(time):
     return time.strftime("%Y-%m-%d %H:%M")
 
 
-def _update(db, trade, candles):
-    """Open and/or close one trade. Return the messages for what changed."""
+def _config(db, trade):
+    """A trade always follows the rules of the strategy version that created it."""
     rows = db.query(
         "SELECT config FROM strategies WHERE name = ? AND version = ?",
         [trade["strategy_name"], trade["strategy_version"]],
     )
-    # A trade always follows the rules of the strategy version that created it.
-    config = json.loads(rows[0]["config"])
+    return json.loads(rows[0]["config"])
+
+
+def _update(db, trade, candles, config):
+    """Open and/or close one trade. Return the messages for what changed."""
+    label = timeframes.of(config).upper()
     events = []
     if trade["status"] == "pending":
         first = candles.iloc[0]
@@ -107,7 +130,7 @@ def _update(db, trade, candles):
             [_stamp(opened), entry, stop, target, trade["id"]],
         )
         events.append(
-            f"PAPER OPEN {trade['symbol']}\n"
+            f"PAPER OPEN {trade['symbol']} [{label}]\n"
             f"entry {entry:.8g} | stop {stop:.8g} | target {target:.8g}"
         )
     else:
@@ -127,42 +150,45 @@ def _update(db, trade, candles):
         )
         closed, wins, net = stats(db, trade["strategy_name"], trade["strategy_version"])
         events.append(
-            f"PAPER CLOSE {trade['symbol']} ({reason})\n"
+            f"PAPER CLOSE {trade['symbol']} [{label}] ({reason})\n"
             f"exit {price:.8g} | P/L {pnl:+.2f} USDT\n"
-            f"Total: {closed} closed, {wins} wins, {closed - wins} losses, net {net:+.2f} USDT"
+            f"{label} total: {closed} closed, {wins} wins, {closed - wins} losses, "
+            f"accuracy {100 * wins / closed:.0f}%, net {net:+.2f} USDT"
         )
     return events
 
 
 def monitor(db, fetch):
-    """Check every unfinished trade. `fetch(symbol, start)` gives hourly candles.
+    """Check every unfinished trade. `fetch(symbol, start, interval)` gives candles.
 
     Return (messages, errors); one failing coin does not stop the others.
     """
     events, errors = [], []
     for trade in db.query("SELECT * FROM paper_trades WHERE status != 'closed' ORDER BY id"):
         try:
+            config = _config(db, trade)
+            timeframe = timeframes.of(config)
             if trade["status"] == "pending":
-                start = entry_start(trade["signal_date"])
+                start = first_possible_entry(trade, timeframe)
             else:
                 start = pd.Timestamp(trade["entry_date"], tz="UTC")
-            candles = fetch(trade["symbol"], start)
+            candles = fetch(trade["symbol"], start, "1h" if timeframe == "1d" else "15m")
             if len(candles):
-                events += _update(db, trade, candles)
+                events += _update(db, trade, candles, config)
         except Exception as error:
             errors.append(f"{trade['symbol']}: {error}")
     return events, errors
 
 
-def hourly_candles(symbol, start):
-    return binance.klines_since(symbol, "1h", int(start.timestamp() * 1000))
+def market_candles(symbol, start, interval):
+    return binance.klines_since(symbol, interval, int(start.timestamp() * 1000))
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Open, check and close paper trades.")
     parser.add_argument("--notify", action="store_true", help="send changes to Telegram")
     args = parser.parse_args(argv)
-    events, errors = monitor(store.D1.from_env(), hourly_candles)
+    events, errors = monitor(store.D1.from_env(), market_candles)
     for text in events + errors:
         print(text)
     print(f"{len(events)} changes, {len(errors)} errors.")

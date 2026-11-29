@@ -5,6 +5,8 @@ import os
 
 import requests
 
+from . import timeframes
+
 REQUIRED_ENV = ("CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "D1_DATABASE_ID")
 
 
@@ -56,6 +58,12 @@ def manual_symbols(db, seed):
         )
     rows = db.query("SELECT symbol FROM coins WHERE source = 'manual' AND active = 1")
     return [row["symbol"] for row in rows]
+
+
+def daily_limit(db, timeframe):
+    """Most new paper trades per day for a timeframe, as set on the dashboard."""
+    rows = db.query("SELECT value FROM settings WHERE key = ?", [f"max_trades_{timeframe}"])
+    return int(rows[0]["value"]) if rows else timeframes.DEFAULT_LIMITS[timeframe]
 
 
 def save_strategy(db, strategy):

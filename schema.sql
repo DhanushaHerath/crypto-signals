@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS paper_trades (
   exit_reason      TEXT,
   fees_usdt        REAL,
   pnl_usdt         REAL,
+  created_at       TEXT,
   UNIQUE (symbol, strategy_name, strategy_version, signal_date)
 );
 

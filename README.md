@@ -78,3 +78,18 @@ Tests:
 - Backtest: weights සහ 70 සීමාව තවම ඉතිහාස data මත පරීක්ෂා කර නැත.
 
 > කිසිම ක්‍රමයක් ලාභ සහතික නොකරයි. මෙය ආයෝජන උපදෙස් නොවේ.
+
+## පැය 2 / 4 / 12 signals
+
+| Timeframe | තහවුරු කරන ඉහළ timeframe | උපරිම තියාගන්නා කාලය | දිනකට trades (default) |
+|---|---|---|---|
+| 2h | 12h | දවස් 1 | 3 |
+| 4h | 1d | දවස් 2 | 3 |
+| 12h | 1w | දවස් 5 | 2 |
+| 1d | 1w | දවස් 7 | 10 |
+
+- සැකසුම් `timeframes/*.json` ගොනුවල. වෙනස් කළහොත් `version` වැඩි කරන්න.
+- දිනකට trades ගණන Dashboard හි **Settings** වලින් වෙනස් කරන්න (0 = off).
+- පැයකට වරක් `python -m cryptosignals.cycle` අලුත් candle ඇති timeframes scan කර trades බලයි.
+- Intraday trade එකක entry එක signal එක හැදුණාට පසු එන පළමු 15m candle එකෙනි (GitHub ප්‍රමාද විය හැකි නිසා).
+- Backtest: `python -m cryptosignals.backtest --strategy timeframes/4h.json --days 365`

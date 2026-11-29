@@ -26,6 +26,17 @@ def format_message(results, skipped_count, top=5):
     return "\n".join(lines)
 
 
+def format_new_trades(timeframe, results):
+    lines = [f"{timeframe.upper()} signals - new paper trades"]
+    for r in results:
+        lines.append(
+            f"- BUY {r['symbol']}  score {r['score']:.1f}\n"
+            f"  close {r['close']:.8g} | stop {r['stop_loss']:.8g} | target {r['take_profit']:.8g}"
+        )
+    lines.append("Paper signals only. Not financial advice.")
+    return "\n".join(lines)
+
+
 def send(text):
     token = os.environ.get("TELEGRAM_BOT_TOKEN")
     chat_id = os.environ.get("TELEGRAM_CHAT_ID")

@@ -1,5 +1,9 @@
 const view = document.getElementById("view");
 const PRICE_URL = "https://data-api.binance.vision/api/v3/ticker/price";
+const TIMEFRAMES = ["2h", "4h", "12h", "1d"];
+const timeframeOf = (strategy) => strategy.match(/^intraday-(\w+)/)?.[1] ?? "1d";
+const label = (timeframe) => timeframe.toUpperCase();
+let selected = "1d";
 
 // All text goes through textContent, so data is never read as HTML.
 function el(tag, props = {}, ...children) {
@@ -68,7 +72,7 @@ function methodDetails(signal) {
       .map(([k, v]) => `${k}: ${typeof v === "number" ? price(v) : v ?? "–"}`)
       .join(", ");
     return el("div", { className: "method" },
-      el("b", { textContent: `${name} ` }),
+      el("b", { textContent: `${name === "weekly_trend" && selected !== "1d" ? "higher_tf_trend" : name} ` }),
       el("span", { className: tone(m.score), textContent: m.score > 0 ? `+${m.score}` : m.score }),
       el("div", { className: "muted", textContent: values }));
   });
@@ -97,17 +101,31 @@ function signalRows(signals) {
 }
 
 async function todayPage() {
-  const data = await api("today");
-  if (!data.date) return [empty("No scan data yet.")];
-  const headings = ["Coin", "Score", "Signal", "Weekly", "Close", "Stop / Target", ""];
+  const data = await api(`today?tf=${selected}`);
+  const tabs = el("div", { className: "tabs" }, ...TIMEFRAMES.map((timeframe) => {
+    const tab = el("button", {
+      type: "button",
+      textContent: label(timeframe),
+      className: timeframe === selected ? "primary" : "",
+      ariaPressed: String(timeframe === selected),
+    });
+    tab.onclick = () => {
+      selected = timeframe;
+      render();
+    };
+    return tab;
+  }));
+  if (!data.date) return [tabs, empty(`No ${label(selected)} scan data yet.`)];
+  const headings = ["Coin", "Score", "Signal", "Higher TF", "Close", "Stop / Target", ""];
   const watched = data.signals.filter((s) => data.watchlist.includes(s.symbol));
   const buys = data.signals.filter((s) => s.signal === "BUY").length;
   return [
+    tabs,
     cards([
       ["Coins scanned", data.signals.length],
       ["BUY signals", buys, buys ? "good" : ""],
       ["Top score", data.signals[0].score.toFixed(1)],
-      ["Daily candle", data.date],
+      [`${label(selected)} candle (UTC)`, data.date],
     ]),
     empty(`Strategy: ${data.strategy}`),
     el("h2", { textContent: "Top 10" }),
@@ -125,7 +143,7 @@ async function openPage() {
   let priced = 0;
   const rows = trades.map((t) => {
     if (t.status === "pending") {
-      return el("tr", {}, coin(t.symbol), el("td", {}, side("BUY")),
+      return el("tr", {}, coin(t.symbol), cell(label(timeframeOf(t.strategy_name))), el("td", {}, side("BUY")),
         el("td", { colSpan: 6, className: "muted", textContent: `Waiting for entry (signal ${t.signal_date})` }));
     }
     const now = prices[t.symbol];
@@ -139,6 +157,7 @@ async function openPage() {
     }
     return el("tr", {},
       coin(t.symbol),
+      cell(label(timeframeOf(t.strategy_name))),
       el("td", {}, side("BUY")),
       cell(price(t.entry_price)),
       cell(price(now)),
@@ -155,7 +174,7 @@ async function openPage() {
       ["Invested (virtual)", `${running.reduce((sum, t) => sum + t.size_usdt, 0)} USDT`],
       ["Unrealised P/L", priced ? `${money(total)} USDT` : "–", priced ? tone(total) : ""],
     ]),
-    table(["Coin", "Side", "Entry", "Now", "P/L USDT", "Stop (distance)", "Target (distance)", "Opened"], rows),
+    table(["Coin", "TF", "Side", "Entry", "Now", "P/L USDT", "Stop (distance)", "Target (distance)", "Opened"], rows),
     empty("All trades are BUY (long) paper trades. Prices are read from Binance when the page loads."),
   ];
 }
@@ -164,7 +183,7 @@ async function historyPage() {
   const { stats, trades } = await api("history");
   if (!trades.length) return [empty("No closed trades yet.")];
   const summary = stats.map((s) => el("tr", {},
-    cell(s.strategy),
+    cell(`${label(timeframeOf(s.strategy))} · v${s.strategy.split(" v")[1]}`),
     cell(s.closed),
     cell(`${s.wins} / ${s.losses}`),
     cell(`${s.win_rate.toFixed(0)}%`),
@@ -174,6 +193,7 @@ async function historyPage() {
     cell(s.max_drawdown.toFixed(2))));
   const rows = trades.map((t) => el("tr", {},
     coin(t.symbol),
+    cell(label(timeframeOf(t.strategy_name))),
     el("td", {}, side("BUY")),
     cell(`v${t.strategy_version}`),
     cell(price(t.entry_price)),
@@ -187,14 +207,14 @@ async function historyPage() {
   return [
     cards([
       ["Net P/L", `${money(net)} USDT`, tone(net)],
-      ["Win rate", `${((100 * wins) / total).toFixed(0)}%`],
+      ["Accuracy (win rate)", `${((100 * wins) / total).toFixed(0)}%`],
       ["Wins", wins, "good"],
       ["Losses", total - wins, "bad"],
     ]),
     total < 20 ? el("p", { className: "notice", textContent: `${total}/20 trades. Too few to base decisions on these numbers.` }) : null,
-    table(["Strategy", "Trades", "Win / Loss", "Win rate", "Net", "Avg win", "Avg loss", "Max drawdown"], summary),
+    table(["Timeframe", "Trades", "Win / Loss", "Accuracy", "Net", "Avg win", "Avg loss", "Max drawdown"], summary),
     el("h2", { textContent: "Trades" }),
-    table(["Coin", "Side", "Version", "Entry", "Exit", "Reason", "P/L USDT", "Closed"], rows),
+    table(["Coin", "TF", "Side", "Version", "Entry", "Exit", "Reason", "P/L USDT", "Closed"], rows),
   ];
 }
 
@@ -241,7 +261,44 @@ async function watchlistPage() {
   ];
 }
 
-const pages = { today: todayPage, open: openPage, history: historyPage, watchlist: watchlistPage };
+async function settingsPage() {
+  const { timeframes } = await api("settings");
+  const message = el("p", { role: "status" });
+  const rows = timeframes.map((t) => {
+    const input = el("input", {
+      type: "number", min: 0, max: 20, step: 1, value: t.limit,
+      ariaLabel: `Most ${label(t.timeframe)} trades per day`,
+    });
+    const save = el("button", { type: "button", textContent: "Save", className: "primary" });
+    save.onclick = async () => {
+      try {
+        await api("settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ timeframe: t.timeframe, limit: Number(input.value || NaN) }),
+        });
+        message.className = "good";
+        message.textContent = `${label(t.timeframe)} saved.`;
+      } catch (error) {
+        message.className = "bad";
+        message.textContent = error.message;
+      }
+    };
+    return el("tr", {}, el("td", { className: "coin", textContent: label(t.timeframe) }),
+      el("td", {}, input), cell(t.today), el("td", {}, save));
+  });
+  return [
+    el("h2", { textContent: "Paper trades per day" }),
+    table(["Timeframe", "Maximum per day", "Opened today", ""], rows),
+    message,
+    empty("The best scores are taken first. 0 turns a timeframe off. A day starts at 00:00 UTC (5:30 AM Sri Lanka)."),
+  ];
+}
+
+const pages = {
+  today: todayPage, open: openPage, history: historyPage,
+  watchlist: watchlistPage, settings: settingsPage,
+};
 let latest = 0;
 
 async function render() {

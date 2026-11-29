@@ -1,6 +1,7 @@
 """Replay the strategy over past data with the paper trading rules.
 
-    python -m cryptosignals.backtest            # last 730 days
+    python -m cryptosignals.backtest                              # daily, 730 days
+    python -m cryptosignals.backtest --strategy timeframes/4h.json --days 180
 
 Every day is scored using only candles that had closed by then. Entry, exits
 and fees come from the same functions the live paper trades use.
@@ -15,7 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import binance, paper, scoring
+from . import binance, paper, scoring, timeframes
 from .scan import ROOT, load_json
 
 # Large, long-listed coins: less affected by choosing today's busiest coins.
@@ -30,7 +31,10 @@ DAY = pd.Timedelta(days=1)
 def daily_signals(daily, weekly, strategy, first_day):
     """Score each day from `first_day`, seeing only what was closed that day."""
     cfg = strategy["scanner"]
-    quote_volume = daily["close"] * daily["volume"]
+    length = timeframes.DURATION[timeframes.of(strategy)]
+    higher = timeframes.DURATION[strategy.get("confirm_timeframe", "1w")]
+    # Value traded over the last 24 hours, like the live scanner's filter.
+    quote_volume = (daily["close"] * daily["volume"]).rolling(max(1, int(DAY / length)), min_periods=1).sum()
     rows = []
     for i in range(len(daily)):
         day = daily.index[i]
@@ -40,7 +44,7 @@ def daily_signals(daily, weekly, strategy, first_day):
         if quote_volume.iloc[i] < cfg["min_quote_volume"]:
             continue
         past = daily.iloc[max(0, i + 1 - cfg["history_days"]) : i + 1]
-        closed_weeks = weekly[weekly.index + 7 * DAY <= day + DAY]
+        closed_weeks = weekly[weekly.index + higher <= day + length]
         result = scoring.analyse(past, closed_weeks, strategy)
         rows.append(
             {
@@ -57,10 +61,11 @@ def daily_signals(daily, weekly, strategy, first_day):
 def simulate_trade(signal, hourly, strategy):
     """The trade a signal would have made, or None if it cannot be finished."""
     rules, settings = strategy["rules"], strategy["paper"]
-    start = paper.entry_start(signal["date"])
+    timeframe = timeframes.of(strategy)
+    start = paper.entry_start(signal["date"], timeframe)
     hold = settings["max_hold_days"] * DAY
     window = hourly[(hourly.index >= start) & (hourly.index <= start + hold + DAY)]
-    if not len(window) or window.index[0] >= start + DAY:
+    if not len(window) or window.index[0] >= start + timeframes.DURATION[timeframe]:
         return None
     entry = float(window["open"].iloc[0])
     stop, target = paper.levels(entry, signal["atr"], rules)
@@ -83,13 +88,13 @@ def passes(signal, threshold, rules):
     )
 
 
-def run_trades(signals, outcomes, threshold, rules):
+def run_trades(signals, outcomes, threshold, rules, timeframe="1d"):
     """One running trade per coin, as in live paper trading."""
     trades, busy_until = [], None
     for signal in signals:
         if not passes(signal, threshold, rules):
             continue
-        if busy_until is not None and paper.entry_start(signal["date"]) <= busy_until:
+        if busy_until is not None and paper.entry_start(signal["date"], timeframe) <= busy_until:
             continue
         trade = outcomes.get(signal["date"])
         if trade:
@@ -133,13 +138,16 @@ def backtest_coin(job):
     symbol, strategy, days = job
     try:
         warmup = strategy["scanner"]["history_days"]
-        daily = binance.klines(symbol, "1d", days + warmup)
-        weekly = binance.klines(symbol, "1w", days + warmup)
+        timeframe = timeframes.of(strategy)
+        daily = binance.klines(symbol, timeframe, days + warmup)
+        weekly = binance.klines(symbol, strategy.get("confirm_timeframe", "1w"), days + warmup)
         first_day = daily.index[-1] - days * DAY
         signals = daily_signals(daily, weekly, strategy, first_day)
         if not signals:
             return symbol, None, "not enough history"
-        hourly = binance.klines_since(symbol, "1h", int(first_day.timestamp() * 1000))
+        hourly = binance.klines_since(
+            symbol, "1h" if timeframe == "1d" else "15m", int(first_day.timestamp() * 1000)
+        )
         outcomes = {}
         for signal in signals:
             trade = simulate_trade(signal, hourly, strategy)
@@ -159,7 +167,7 @@ def report(data, symbols, strategy, days):
     for threshold in (None, *THRESHOLDS):
         trades = [
             t for signals, outcomes in chosen
-            for t in run_trades(signals, outcomes, threshold, strategy["rules"])
+            for t in run_trades(signals, outcomes, threshold, strategy["rules"], timeframes.of(strategy))
         ]
         row = summarise(trades)
         row["first_half"] = summarise([t for t in trades if t["entry_time"] < middle])
@@ -205,7 +213,7 @@ def main(argv=None):
                 data[symbol] = found
             else:
                 skipped[symbol] = reason
-            print(f"  {symbol}: {reason or f'{len(found[0])} days'}", flush=True)
+            print(f"  {symbol}: {reason or f'{len(found[0])} candles'}", flush=True)
 
     groups = {
         "Large long-listed coins": report(data, majors, strategy, args.days),
@@ -218,13 +226,16 @@ def main(argv=None):
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    path = out / f"backtest_v{strategy['version']}_{args.days}d.json"
+    tag = f"{timeframes.of(strategy)}_v{strategy['version']}"
+    path = out / f"backtest_{tag}_{args.days}d.json"
     path.write_text(json.dumps({"groups": groups, "skipped": skipped}, indent=2), encoding="utf-8")
     trades = pd.DataFrame(
         t for signals, outcomes in data.values()
-        for t in run_trades(signals, outcomes, strategy["rules"]["buy_score"], strategy["rules"])
+        for t in run_trades(
+            signals, outcomes, strategy["rules"]["buy_score"], strategy["rules"], timeframes.of(strategy)
+        )
     )
-    trades.to_csv(out / f"backtest_trades_v{strategy['version']}.csv", index=False)
+    trades.to_csv(out / f"backtest_trades_{tag}.csv", index=False)
     print(f"\nSaved: {path}")
     return 0
 

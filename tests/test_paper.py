@@ -33,7 +33,7 @@ def trade(db):
 
 
 def run(db, candles):
-    return paper.monitor(db, lambda symbol, start: candles[candles.index >= start])
+    return paper.monitor(db, lambda symbol, start, interval: candles[candles.index >= start])
 
 
 def test_no_second_trade_while_one_is_running(setup):

@@ -3,6 +3,7 @@
 import math
 
 from . import indicators as ind
+from . import timeframes
 
 
 def _last(series, back=0):
@@ -243,7 +244,11 @@ def combine(method_scores, weights):
 
 
 def analyse(daily, weekly, strategy):
-    """Score one coin. `daily` and `weekly` must hold closed candles only."""
+    """Score one coin from closed candles only.
+
+    For intraday strategies `daily` holds the signal timeframe and `weekly` the
+    higher timeframe that has to agree with it.
+    """
     results = {name: method(daily) for name, method in DAILY_METHODS.items()}
     results["weekly_trend"] = weekly_trend(weekly)
 
@@ -261,7 +266,7 @@ def analyse(daily, weekly, strategy):
     target = close + rules["reward_risk"] * (close - stop)
 
     return {
-        "date": daily.index[-1].strftime("%Y-%m-%d"),
+        "date": daily.index[-1].strftime(timeframes.date_format(timeframes.of(strategy))),
         "score": score,
         "signal": "BUY" if buy else "NONE",
         "weekly_agrees": weekly_agrees,

@@ -11,7 +11,9 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import binance, paper, scoring, store, telegram
+import pandas as pd
+
+from . import binance, paper, scoring, store, telegram, timeframes
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -23,13 +25,15 @@ def load_json(path):
 def analyse_symbol(symbol, strategy, from_watchlist):
     """Return (result, None) or (None, reason it was skipped)."""
     cfg = strategy["scanner"]
-    daily = binance.klines(symbol, "1d", cfg["history_days"])
+    timeframe = timeframes.of(strategy)
+    daily = binance.klines(symbol, timeframe, cfg["history_days"])
     if len(daily) < cfg["min_daily_candles"]:
-        return None, f"only {len(daily)} daily candles"
-    age = datetime.now(timezone.utc) - daily.index[-1]
-    if age.days >= 2:
+        return None, f"only {len(daily)} {timeframe} candles"
+    age = pd.Timestamp.now(tz="UTC") - daily.index[-1]
+    if age >= 2 * timeframes.DURATION[timeframe]:
         return None, "data is stale"
-    weekly = binance.klines(symbol, "1w", cfg["history_days"])
+    higher = strategy.get("confirm_timeframe", "1w")
+    weekly = binance.klines(symbol, higher, cfg["history_days"])
     result = scoring.analyse(daily, weekly, strategy)
     atr_pct = result["methods"]["atr"]["values"]["atr_pct"]
     if not from_watchlist and atr_pct < cfg["min_atr_pct"]:
@@ -118,7 +122,7 @@ def main(argv=None):
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     date = max(r["date"] for r in results)
-    path = out / f"signals_{date}.json"
+    path = out / f"signals_{timeframes.of(strategy)}_{date.replace(':', '')}.json"
     path.write_text(
         json.dumps(
             {
