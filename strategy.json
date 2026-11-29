@@ -1,0 +1,35 @@
+{
+  "name": "combined-swing",
+  "version": 1,
+  "weights": {
+    "ema_trend": 3.0,
+    "macd": 2.0,
+    "adx": 1.5,
+    "rsi": 1.5,
+    "stoch_rsi": 1.0,
+    "bollinger": 1.0,
+    "atr": 0.5,
+    "volume": 1.5,
+    "obv": 1.0,
+    "support_resistance": 1.5,
+    "fibonacci": 0.5,
+    "candles": 1.0,
+    "weekly_trend": 3.0
+  },
+  "rules": {
+    "buy_score": 70,
+    "require_weekly_agreement": true,
+    "max_atr_pct": 15,
+    "atr_stop_multiple": 1.5,
+    "reward_risk": 2.0
+  },
+  "scanner": {
+    "quote": "USDT",
+    "top_n": 100,
+    "min_quote_volume": 5000000,
+    "min_daily_candles": 210,
+    "min_atr_pct": 0.5,
+    "history_days": 1095,
+    "suggest_count": 10
+  }
+}
