@@ -7,6 +7,17 @@
   --green: #0ecb81; --red: #f6465d;
   --green-soft: rgba(14, 203, 129, 0.14); --red-soft: rgba(246, 70, 93, 0.14);
   --yellow-soft: rgba(240, 185, 11, 0.14);
+  --surface: #181a20; --glow: #252b33; --accent: #fcd535;
+}
+/* Binance's light palette. Green, red and accent are darker to stay readable on white. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f5f5; --card: #ffffff; --raised: #f0f1f3; --line: #eaecef;
+  --text: #1e2329; --muted: #5e6673;
+  --green: #027a52; --red: #cf304a;
+  --green-soft: rgba(3, 166, 109, 0.14); --red-soft: rgba(207, 48, 74, 0.12);
+  --yellow-soft: rgba(240, 185, 11, 0.16);
+  --surface: #ffffff; --glow: #fff8e1; --accent: #8a6a00;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -16,7 +27,7 @@ body {
 }
 .wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
 
-.top { background: #181a20; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
+.top { background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
 header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 14px; }
 .brand { display: flex; align-items: center; gap: 10px; }
 .mark {
@@ -27,15 +38,16 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 h1 { margin: 0; font-size: 21px; letter-spacing: 0.3px; }
 h1 span { color: var(--yellow); }
 .badges { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; }
+button.chip { padding: 3px 12px; border-radius: 99px; color: var(--text); }
 .chip { border-radius: 99px; padding: 3px 12px; background: var(--raised); color: var(--muted); }
-.chip.paper { background: var(--yellow-soft); color: var(--yellow-bright); }
+.chip.paper { background: var(--yellow-soft); color: var(--accent); }
 
 nav { display: flex; gap: 4px; overflow-x: auto; margin-top: 8px; }
 nav a {
   padding: 10px 14px; color: var(--muted); text-decoration: none; white-space: nowrap;
   font-weight: 600; border-bottom: 3px solid transparent;
 }
-nav a:hover { color: var(--yellow-bright); }
+nav a:hover { color: var(--accent); }
 nav a.active { color: var(--text); border-color: var(--yellow); }
 
 main.wrap { padding-top: 22px; min-height: 60vh; }
@@ -44,7 +56,7 @@ h2::before { content: ""; width: 4px; height: 18px; border-radius: 2px; backgrou
 
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
 .stat {
-  background: linear-gradient(160deg, #252b33, var(--card)); border: 1px solid var(--line);
+  background: linear-gradient(160deg, var(--glow), var(--card)); border: 1px solid var(--line);
   border-top: 2px solid var(--yellow); border-radius: 12px; padding: 14px 16px;
 }
 .stat small { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.6px; }
@@ -81,14 +93,14 @@ button, input {
   background: var(--raised); color: var(--text);
 }
 button { cursor: pointer; font-weight: 600; }
-button:hover { border-color: var(--yellow); color: var(--yellow-bright); }
+button:hover { border-color: var(--yellow); color: var(--accent); }
 button.primary { background: var(--yellow-bright); border-color: var(--yellow-bright); color: #181a20; }
 button.primary:hover { background: var(--yellow); color: #181a20; }
 input { background: var(--card); min-width: 0; }
 a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
 form { display: flex; gap: 8px; margin-bottom: 12px; }
 
-.detail td { text-align: left; white-space: normal; background: #181a20; }
+.detail td { text-align: left; white-space: normal; background: var(--surface); }
 .methods { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
 .method { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-wrap: anywhere; font-size: 13px; }
 .notice { background: var(--yellow-soft); border-left: 3px solid var(--yellow); border-radius: 8px; padding: 10px 14px; }
