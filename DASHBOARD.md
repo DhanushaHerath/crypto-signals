@@ -5,22 +5,24 @@ Cloudflare Pages + Pages Functions. D1 database `crypto-signals` එක කි�
 
 ## Deploy (PowerShell, `dashboard` folder එකේ සිට)
 
+Live URL: https://crypto-signals-dashboard-cn8.pages.dev
+
 Project එක හැදීම (එක් වරක්):
 
 ```powershell
-wrangler pages project create crypto-signals-dashboard --production-branch main
+wrangler.cmd pages project create crypto-signals-dashboard --production-branch main
 ```
 
 Password දැමීම (අවම අකුරු 12; වෙන තැනක භාවිතා නොකරන දිග password එකක්):
 
 ```powershell
-wrangler pages secret put DASHBOARD_PASSWORD --project-name crypto-signals-dashboard
+wrangler.cmd pages secret put DASHBOARD_PASSWORD --project-name crypto-signals-dashboard
 ```
 
 Deploy:
 
 ```powershell
-wrangler pages deploy --branch main
+wrangler.cmd pages deploy --branch main
 ```
 
 Password වෙනස් කළහොත් නැවත deploy කළ යුතුය. Login කවුළුවේ user name එකට ඕනෑම දෙයක් දිය හැක.

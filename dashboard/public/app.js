@@ -58,7 +58,7 @@ function methodDetails(signal) {
 function signalRows(signals) {
   return signals.flatMap((s) => {
     const detail = methodDetails(s);
-    const toggle = el("button", { textContent: "විස්තර", ariaExpanded: "false" });
+    const toggle = el("button", { textContent: "Details", ariaExpanded: "false" });
     toggle.onclick = () => {
       detail.hidden = !detail.hidden;
       toggle.ariaExpanded = String(!detail.hidden);
@@ -67,7 +67,7 @@ function signalRows(signals) {
       cell(s.symbol),
       cell(s.score.toFixed(1)),
       cell(s.signal === "BUY" ? "BUY" : "–", s.signal === "BUY" ? "good" : "muted"),
-      cell(s.weekly_agrees ? "ඔව්" : "නැහැ"),
+      cell(s.weekly_agrees ? "Yes" : "No"),
       cell(price(s.close)),
       cell(`${price(s.stop_loss)} / ${price(s.take_profit)}`),
       el("td", {}, toggle));
@@ -77,21 +77,21 @@ function signalRows(signals) {
 
 async function todayPage() {
   const data = await api("today");
-  if (!data.date) return [empty("තවම scan data නැහැ.")];
+  if (!data.date) return [empty("No scan data yet.")];
   const headings = ["Coin", "Score", "Signal", "Weekly", "Close", "Stop / Target", ""];
   const watched = data.signals.filter((s) => data.watchlist.includes(s.symbol));
   return [
     empty(`${data.date} daily candle · ${data.strategy} · coins ${data.signals.length}`),
-    el("h2", { textContent: "ඉහළම 10" }),
+    el("h2", { textContent: "Top 10" }),
     table(headings, signalRows(data.signals.slice(0, 10))),
     el("h2", { textContent: "Watchlist" }),
-    watched.length ? table(headings, signalRows(watched)) : empty("Watchlist data නැහැ."),
+    watched.length ? table(headings, signalRows(watched)) : empty("No watchlist data."),
   ];
 }
 
 async function openPage() {
   const { trades } = await api("open");
-  if (!trades.length) return [empty("Open trades නැහැ.")];
+  if (!trades.length) return [empty("No open trades.")];
   const prices = await currentPrices(trades.map((t) => t.symbol));
   const rows = trades.map((t) => {
     if (t.status === "pending") {
@@ -113,14 +113,14 @@ async function openPage() {
       cell(`${t.entry_date} UTC`));
   });
   return [
-    table(["Coin", "Entry", "දැන්", "P/L USDT", "Stop (දුර)", "Target (දුර)", "Opened"], rows),
-    empty("මිල page එක load වන විට Binance වෙතින් ගනී."),
+    table(["Coin", "Entry", "Now", "P/L USDT", "Stop (distance)", "Target (distance)", "Opened"], rows),
+    empty("Prices are read from Binance when the page loads."),
   ];
 }
 
 async function historyPage() {
   const { stats, trades } = await api("history");
-  if (!trades.length) return [empty("තවම close වූ trades නැහැ.")];
+  if (!trades.length) return [empty("No closed trades yet.")];
   const summary = stats.map((s) => el("tr", {},
     cell(s.strategy),
     cell(s.closed),
@@ -140,10 +140,10 @@ async function historyPage() {
     cell(`${t.exit_date} UTC`)));
   const total = trades.length;
   return [
-    total < 20 ? empty(`Trades ${total}/20. 20 ට අඩු නිසා මේ සංඛ්‍යා මත තීරණ නොගන්න.`) : null,
+    total < 20 ? empty(`${total}/20 trades. Too few to base decisions on these numbers.`) : null,
     table(["Strategy", "Trades", "Win / Loss", "Win rate", "Net", "Avg win", "Avg loss", "Max drawdown"], summary),
     el("h2", { textContent: "Trades" }),
-    table(["Coin", "Version", "Entry", "Exit", "හේතුව", "P/L USDT", "Closed"], rows),
+    table(["Coin", "Version", "Entry", "Exit", "Reason", "P/L USDT", "Closed"], rows),
   ];
 }
 
@@ -165,28 +165,28 @@ async function watchlistPage() {
     }
   }
 
-  const form = el("form", {}, input, el("button", { textContent: "එකතු කරන්න" }));
+  const form = el("form", {}, input, el("button", { textContent: "Add" }));
   form.onsubmit = async (event) => {
     event.preventDefault();
     const symbol = input.value.trim().toUpperCase();
     // Ask Binance first so that a typing mistake is not saved.
     if (!(symbol in (await currentPrices([symbol])))) {
-      message.textContent = `${symbol} Binance හි හමු වුණේ නැහැ.`;
+      message.textContent = `${symbol} was not found on Binance.`;
       return;
     }
     await change("add", symbol);
   };
 
   const rows = coins.map(({ symbol }) => {
-    const button = el("button", { textContent: "ඉවත් කරන්න" });
+    const button = el("button", { textContent: "Remove" });
     button.onclick = () => change("remove", symbol);
     return el("tr", {}, cell(symbol), el("td", {}, button));
   });
   return [
     form,
     message,
-    coins.length ? table(["Coin", ""], rows) : empty("Watchlist හිස්."),
-    empty("වෙනස්කම් ඊළඟ daily scan එකේ සිට බලපායි."),
+    coins.length ? table(["Coin", ""], rows) : empty("Watchlist is empty."),
+    empty("Changes apply from the next daily scan."),
   ];
 }
 
@@ -204,7 +204,7 @@ async function render() {
   try {
     content = await pages[name]();
   } catch (error) {
-    content = [el("p", { className: "bad", textContent: `Load කළ නොහැකි විය: ${error.message}` })];
+    content = [el("p", { className: "bad", textContent: `Could not load: ${error.message}` })];
   }
   // Ignore a slow page if the user has already moved to another one.
   if (request === latest) view.replaceChildren(...content.filter(Boolean));
