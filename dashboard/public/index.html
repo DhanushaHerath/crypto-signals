@@ -3,22 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#181a20">
   <title>Crypto Signals</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header>
-    <h1>Crypto Signals</h1>
-    <span class="badge">Paper trading only · Live: <b id="live">…</b></span>
-  </header>
-  <nav>
-    <a href="#today">Today</a>
-    <a href="#open">Open trades</a>
-    <a href="#history">History</a>
-    <a href="#watchlist">Watchlist</a>
-  </nav>
-  <main id="view"></main>
-  <footer>No method guarantees profit. This is not financial advice.</footer>
+  <div class="top">
+    <div class="wrap">
+      <header>
+        <div class="brand"><span class="mark"></span><h1>Crypto <span>Signals</span></h1></div>
+        <div class="badges">
+          <span class="chip paper">Paper trading only</span>
+          <span class="chip">Live trading: <b id="live">…</b></span>
+        </div>
+      </header>
+      <nav>
+        <a href="#today">Today</a>
+        <a href="#open">Open trades</a>
+        <a href="#history">History</a>
+        <a href="#watchlist">Watchlist</a>
+      </nav>
+    </div>
+  </div>
+  <main id="view" class="wrap"></main>
+  <footer class="wrap">No method guarantees profit. This is not financial advice.</footer>
   <script src="/app.js" type="module"></script>
 </body>
 </html>

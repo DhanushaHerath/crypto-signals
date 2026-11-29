@@ -14,6 +14,27 @@ const percent = (v) => (v == null ? "–" : `${v > 0 ? "+" : ""}${v.toFixed(1)}%
 const tone = (v) => (v > 0 ? "good" : v < 0 ? "bad" : "");
 const cell = (text, className = "") => el("td", { textContent: text, className });
 
+// "SOLUSDT" shown as SOL with a smaller /USDT.
+const coin = (symbol) => el("td", { className: "coin" },
+  symbol.replace(/USDT$/, ""), el("em", { textContent: " /USDT" }));
+
+// Paper trades only ever buy first (long); selling is how they close.
+const side = (name) => el("span", {
+  className: `side ${name === "BUY" ? "buy" : name === "SELL" ? "sell" : "none"}`,
+  textContent: name,
+});
+
+const cards = (items) => el("div", { className: "cards" },
+  ...items.map(([label, value, className = ""]) => el("div", { className: "stat" },
+    el("small", { textContent: label }), el("strong", { textContent: value, className }))));
+
+function scoreCell(score) {
+  const fill = el("i", { className: score >= 70 ? "high" : score >= 45 ? "mid" : "low" });
+  fill.style.width = `${score}%`;
+  return el("td", {}, el("span", { className: "score" },
+    el("span", { className: "bar" }, fill), score.toFixed(1)));
+}
+
 function table(headings, rows) {
   const head = el("tr", {}, ...headings.map((h) => el("th", { textContent: h })));
   return el("div", { className: "scroll" },
@@ -42,7 +63,7 @@ async function currentPrices(symbols) {
 }
 
 function methodDetails(signal) {
-  const cards = Object.entries(signal.methods).map(([name, m]) => {
+  const boxes = Object.entries(signal.methods).map(([name, m]) => {
     const values = Object.entries(m.values)
       .map(([k, v]) => `${k}: ${typeof v === "number" ? price(v) : v ?? "–"}`)
       .join(", ");
@@ -52,7 +73,7 @@ function methodDetails(signal) {
       el("div", { className: "muted", textContent: values }));
   });
   return el("tr", { className: "detail", hidden: true },
-    el("td", { colSpan: 7 }, el("div", { className: "methods" }, ...cards)));
+    el("td", { colSpan: 7 }, el("div", { className: "methods" }, ...boxes)));
 }
 
 function signalRows(signals) {
@@ -64,9 +85,9 @@ function signalRows(signals) {
       toggle.ariaExpanded = String(!detail.hidden);
     };
     const row = el("tr", {},
-      cell(s.symbol),
-      cell(s.score.toFixed(1)),
-      cell(s.signal === "BUY" ? "BUY" : "–", s.signal === "BUY" ? "good" : "muted"),
+      coin(s.symbol),
+      scoreCell(s.score),
+      el("td", {}, side(s.signal === "BUY" ? "BUY" : "–")),
       cell(s.weekly_agrees ? "Yes" : "No"),
       cell(price(s.close)),
       cell(`${price(s.stop_loss)} / ${price(s.take_profit)}`),
@@ -80,8 +101,15 @@ async function todayPage() {
   if (!data.date) return [empty("No scan data yet.")];
   const headings = ["Coin", "Score", "Signal", "Weekly", "Close", "Stop / Target", ""];
   const watched = data.signals.filter((s) => data.watchlist.includes(s.symbol));
+  const buys = data.signals.filter((s) => s.signal === "BUY").length;
   return [
-    empty(`${data.date} daily candle · ${data.strategy} · coins ${data.signals.length}`),
+    cards([
+      ["Coins scanned", data.signals.length],
+      ["BUY signals", buys, buys ? "good" : ""],
+      ["Top score", data.signals[0].score.toFixed(1)],
+      ["Daily candle", data.date],
+    ]),
+    empty(`Strategy: ${data.strategy}`),
     el("h2", { textContent: "Top 10" }),
     table(headings, signalRows(data.signals.slice(0, 10))),
     el("h2", { textContent: "Watchlist" }),
@@ -93,28 +121,42 @@ async function openPage() {
   const { trades } = await api("open");
   if (!trades.length) return [empty("No open trades.")];
   const prices = await currentPrices(trades.map((t) => t.symbol));
+  let total = 0;
+  let priced = 0;
   const rows = trades.map((t) => {
     if (t.status === "pending") {
-      return el("tr", {}, cell(t.symbol),
-        el("td", { colSpan: 6, className: "muted", textContent: `pending (signal ${t.signal_date})` }));
+      return el("tr", {}, coin(t.symbol), el("td", {}, side("BUY")),
+        el("td", { colSpan: 6, className: "muted", textContent: `Waiting for entry (signal ${t.signal_date})` }));
     }
     const now = prices[t.symbol];
     // Includes both fees, as if closed at the current price (fee rate 0.1%).
     const quantity = t.size_usdt / t.entry_price;
     const pnl = now == null ? null
       : quantity * (now - t.entry_price) - 0.001 * (t.size_usdt + quantity * now);
+    if (pnl != null) {
+      total += pnl;
+      priced += 1;
+    }
     return el("tr", {},
-      cell(t.symbol),
+      coin(t.symbol),
+      el("td", {}, side("BUY")),
       cell(price(t.entry_price)),
       cell(price(now)),
       cell(money(pnl), tone(pnl)),
-      cell(now == null ? "–" : `${price(t.stop_loss)} (${percent((100 * (t.stop_loss - now)) / now)})`),
-      cell(now == null ? "–" : `${price(t.take_profit)} (${percent((100 * (t.take_profit - now)) / now)})`),
+      cell(now == null ? price(t.stop_loss) : `${price(t.stop_loss)} (${percent((100 * (t.stop_loss - now)) / now)})`, "bad"),
+      cell(now == null ? price(t.take_profit) : `${price(t.take_profit)} (${percent((100 * (t.take_profit - now)) / now)})`, "good"),
       cell(`${t.entry_date} UTC`));
   });
+  const running = trades.filter((t) => t.status === "open");
   return [
-    table(["Coin", "Entry", "Now", "P/L USDT", "Stop (distance)", "Target (distance)", "Opened"], rows),
-    empty("Prices are read from Binance when the page loads."),
+    cards([
+      ["Open trades", running.length],
+      ["Waiting", trades.length - running.length],
+      ["Invested (virtual)", `${running.reduce((sum, t) => sum + t.size_usdt, 0)} USDT`],
+      ["Unrealised P/L", priced ? `${money(total)} USDT` : "–", priced ? tone(total) : ""],
+    ]),
+    table(["Coin", "Side", "Entry", "Now", "P/L USDT", "Stop (distance)", "Target (distance)", "Opened"], rows),
+    empty("All trades are BUY (long) paper trades. Prices are read from Binance when the page loads."),
   ];
 }
 
@@ -131,7 +173,8 @@ async function historyPage() {
     cell(money(s.average_loss)),
     cell(s.max_drawdown.toFixed(2))));
   const rows = trades.map((t) => el("tr", {},
-    cell(t.symbol),
+    coin(t.symbol),
+    el("td", {}, side("BUY")),
     cell(`v${t.strategy_version}`),
     cell(price(t.entry_price)),
     cell(price(t.exit_price)),
@@ -139,11 +182,19 @@ async function historyPage() {
     cell(money(t.pnl_usdt), tone(t.pnl_usdt)),
     cell(`${t.exit_date} UTC`)));
   const total = trades.length;
+  const net = trades.reduce((sum, t) => sum + t.pnl_usdt, 0);
+  const wins = trades.filter((t) => t.pnl_usdt > 0).length;
   return [
-    total < 20 ? empty(`${total}/20 trades. Too few to base decisions on these numbers.`) : null,
+    cards([
+      ["Net P/L", `${money(net)} USDT`, tone(net)],
+      ["Win rate", `${((100 * wins) / total).toFixed(0)}%`],
+      ["Wins", wins, "good"],
+      ["Losses", total - wins, "bad"],
+    ]),
+    total < 20 ? el("p", { className: "notice", textContent: `${total}/20 trades. Too few to base decisions on these numbers.` }) : null,
     table(["Strategy", "Trades", "Win / Loss", "Win rate", "Net", "Avg win", "Avg loss", "Max drawdown"], summary),
     el("h2", { textContent: "Trades" }),
-    table(["Coin", "Version", "Entry", "Exit", "Reason", "P/L USDT", "Closed"], rows),
+    table(["Coin", "Side", "Version", "Entry", "Exit", "Reason", "P/L USDT", "Closed"], rows),
   ];
 }
 
@@ -165,7 +216,7 @@ async function watchlistPage() {
     }
   }
 
-  const form = el("form", {}, input, el("button", { textContent: "Add" }));
+  const form = el("form", {}, input, el("button", { textContent: "Add", className: "primary" }));
   form.onsubmit = async (event) => {
     event.preventDefault();
     const symbol = input.value.trim().toUpperCase();
@@ -180,7 +231,7 @@ async function watchlistPage() {
   const rows = coins.map(({ symbol }) => {
     const button = el("button", { textContent: "Remove" });
     button.onclick = () => change("remove", symbol);
-    return el("tr", {}, cell(symbol), el("td", {}, button));
+    return el("tr", {}, coin(symbol), el("td", {}, button));
   });
   return [
     form,
