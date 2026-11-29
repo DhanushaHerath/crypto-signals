@@ -90,8 +90,12 @@ def parse_klines(rows, now_ms):
 
 def klines(symbol, interval, days):
     """Closed candles for roughly the last `days` days, oldest first."""
+    return klines_since(symbol, interval, int(time.time() * 1000) - days * DAY_MS)
+
+
+def klines_since(symbol, interval, start):
+    """Closed candles from `start` (milliseconds) until now, oldest first."""
     now_ms = int(time.time() * 1000)
-    start = now_ms - days * DAY_MS
     rows = []
     while True:
         batch = _get(

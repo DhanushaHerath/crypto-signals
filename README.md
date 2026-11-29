@@ -36,6 +36,20 @@ Tests:
 
 ප්‍රතිඵල `results/signals_<දිනය>.json` ගොනුවේ save වේ. එහි සෑම method එකකම score සහ indicator අගයන් ඇත.
 
+## Paper trading (Phase 3)
+
+සැබෑ order කිසිවක් Binance වෙත නොයවයි.
+
+- දිනපතා scan එක සෑම BUY signal එකකටම `pending` trade එකක් හදයි (coin එකකට එකවර එකක් පමණි).
+- **Entry:** signal candle එකට පසු දවසේ open (00:00 UTC).
+- **Stop-loss:** entry − 1.5 × ATR. **Take-profit:** අවදානම මෙන් 2 ගුණයක්.
+- **දවස් 7** කින් close නොවුණොත් market මිලට close කරයි.
+- ප්‍රමාණය 100 USDT, fee පැත්තකට 0.1%.
+- පැයෙන් පැයට (`paper-monitor.yml`) hourly candles බලයි. එකම candle එකේ stop සහ target දෙකම වැදුණොත් **පාඩුවක්** ලෙස ගනී.
+- Slippage ගණන් නොගනී, එබැවින් සැබෑ ප්‍රතිඵල මීට වඩා නරක විය හැක.
+
+අතින් run කිරීමට (D1 environment variables අවශ්‍යයි): `python -m cryptosignals.paper`
+
 ## වෙනස් කළ හැකි ගොනු
 
 | ගොනුව | කාර්යය |
@@ -59,8 +73,8 @@ Tests:
 
 ## තවම නැති දේ
 
-- Support මත stop-loss, resistance මත take-profit (Phase 3).
-- Paper trading (Phase 3), Dashboard (Phase 4), Live (Phase 6).
+- Support මත stop-loss, resistance මත take-profit (පසුව වෙනම strategy version එකක් ලෙස සංසන්දනය කිරීමට).
+- Dashboard (Phase 4), Live (Phase 6).
 - Backtest: weights සහ 70 සීමාව තවම ඉතිහාස data මත පරීක්ෂා කර නැත.
 
 > කිසිම ක්‍රමයක් ලාභ සහතික නොකරයි. මෙය ආයෝජන උපදෙස් නොවේ.

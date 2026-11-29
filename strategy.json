@@ -1,6 +1,11 @@
 {
   "name": "combined-swing",
-  "version": 1,
+  "version": 2,
+  "paper": {
+    "size_usdt": 100,
+    "fee_rate": 0.001,
+    "max_hold_days": 7
+  },
   "weights": {
     "ema_trend": 3.0,
     "macd": 2.0,

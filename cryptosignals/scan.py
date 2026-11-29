@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import binance, scoring, store, telegram
+from . import binance, paper, scoring, store, telegram
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -140,6 +140,8 @@ def main(argv=None):
     if db:
         store.save_results(db, strategy, results)
         print("Saved to D1.")
+        created = paper.create_trades(db, strategy, results)
+        print(f"New paper trades: {', '.join(created) or 'none'}")
     if args.notify:
         telegram.send(telegram.format_message(results, len(skipped)))
         print("Telegram message sent.")
