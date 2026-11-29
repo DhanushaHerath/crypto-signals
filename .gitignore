@@ -5,3 +5,7 @@ results/
 .env
 .env.*
 .dev.vars
+dashboard/.wrangler/
+.wrangler/
+.claude/
+node_modules/
