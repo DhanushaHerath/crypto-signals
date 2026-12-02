@@ -323,3 +323,8 @@ render();
 api("today")
   .then((d) => { document.getElementById("live").textContent = d.live_trading_enabled ? "ON" : "OFF"; })
   .catch(() => {});
+
+document.getElementById("logout").onclick = async () => {
+  await fetch("/api/logout", { method: "POST" });
+  location.replace("/login");
+};
